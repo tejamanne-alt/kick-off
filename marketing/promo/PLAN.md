@@ -24,7 +24,7 @@ landscape shots.
 | `play`, 1080 × 1920 | **Instagram Reels and WhatsApp Status** while the game is only on Google Play (TikTok and YouTube Shorts take it too). 29.9 s, under 16 MB. | **Built** |
 | `appstore`, 1080 × 1920 | The same, linking only to the iPhone game. | Turned off until the game is live on the App Store |
 | `both`, 1080 × 1920 | The same, once the game is in both stores. | Turned off |
-| any variant at 1920 × 1080 | YouTube, the website, and Google Play's own promo video field (a YouTube link). Add `"1920x1080"` to the variant's formats after `promo_shots.py --landscape` (about 2.5 hours). | Landscape shots part-rendered (frames in the scratch folder) |
+| any variant at 1920 × 1080 | YouTube, the website, and Google Play's own promo video field (a YouTube link). Add `"1920x1080"` to the variant's formats after `promo_shots.py --landscape --jobs 2` (about an hour). | Landscape shots not rendered yet |
 | App Store **App Preview** | The video on the App Store page itself. | Needs captured gameplay (section 5) |
 
 **Posting.** Instagram: post as a Reel. Cover: the end card or the logo frame. WhatsApp: post the file to Status as it
@@ -146,8 +146,9 @@ python3 marketing/promo/compose.py --variant play --sheet-only         # just th
 `PROMO_SCRATCH` sets the scratch folder (default `/tmp/kickoff_promo`). It holds the rendered frames, the game's audio and
 the logs. A render that stops part-way resumes where it left off, because frames already on disk are skipped.
 
-**Rendering times** (a 4-core cloud machine, software OpenGL, 1080 × 1920 or 1920 × 1080, 4 samples): about 13 s a
-frame, so roughly 2.5 hours for the eight animated shots (about 670 frames), with two jobs or one. 4 samples look the same
+**Rendering times** (a 4-core cloud machine, software OpenGL, 1080 × 1920, 4 samples, `--jobs 2`): the whole set, eight
+animated shots (670 frames) and the two stills, took 66 minutes (November 2026). Run nothing else heavy alongside: a second
+render or an encode can double it. 4 samples look the same
 as 8 (a mean difference of 0.2 in 255). Half-size shadows, two shadow steps and no fast GI halve the time with the same
 picture (0.6 in 255). The stills render 1.25 times larger, for the push-in, in a minute or two. `--preview` takes about 10
 minutes for everything. A machine with a GPU is far faster.

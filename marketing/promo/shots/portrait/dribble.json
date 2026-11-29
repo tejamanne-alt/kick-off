@@ -1,0 +1,76 @@
+{
+ "shot": "dribble",
+ "frames": 68,
+ "fps": 30,
+ "size": [
+  1080,
+  1920
+ ],
+ "events": [
+  {
+   "at": 0.1,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 0.433,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 0.767,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 0.933,
+   "sfx": "Coin",
+   "gain_db": -3
+  },
+  {
+   "at": 1.1,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 1.1,
+   "sfx": "Coin",
+   "gain_db": -3
+  },
+  {
+   "at": 1.267,
+   "sfx": "Coin",
+   "gain_db": -3
+  },
+  {
+   "at": 1.433,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 1.433,
+   "sfx": "Coin",
+   "gain_db": -3
+  },
+  {
+   "at": 1.6,
+   "sfx": "Coin",
+   "gain_db": -3
+  },
+  {
+   "at": 1.733,
+   "sfx": "Coin",
+   "gain_db": -3
+  },
+  {
+   "at": 1.767,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 2.1,
+   "sfx": "Touch",
+   "gain_db": -8
+  }
+ ]
+}

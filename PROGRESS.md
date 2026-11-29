@@ -2776,8 +2776,9 @@ water showed only the word "Splash!"; in a slide one leg vibrated (`docs/LEARNIN
   - `tools/promo_audio` writes the game's music and sound effects to WAV files (the generators compiled unchanged, as
     `audio_hash` does).
   - `badges/google_play_en.png` is Google's official badge.
-- **Rendering:** about 13 s a frame at 1080 × 1920 with 4 samples on the cloud machine, so about 2.5 hours for the 670
-  animated frames. 4 samples look the same as 8
+- **Rendering:** the whole vertical set took 66 minutes on the cloud machine: 670 animated frames at 1080 × 1920 with
+  4 samples, two jobs, plus the two stills. The finished Play cut,
+  `marketing/promo/out/kick_off_2_school_promo_play_1080x1920.mp4`, is 29.9 s, 13.3 MB and -14.2 LUFS. 4 samples look the same as 8
   (a mean difference of 0.2 in 255). Half-size shadows and no fast GI halve the time with the same picture. Ground
   contact comes from the skeleton (Python forward kinematics), not the deformed mesh, so keying a shot takes seconds
   (LEARNINGS A20 covers the one bug on the way).

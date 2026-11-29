@@ -1,0 +1,21 @@
+{
+ "shot": "slide",
+ "frames": 68,
+ "fps": 30,
+ "size": [
+  1080,
+  1920
+ ],
+ "events": [
+  {
+   "at": 0.567,
+   "sfx": "Slide",
+   "gain_db": -2
+  },
+  {
+   "at": 1.2,
+   "sfx": "GetUp",
+   "gain_db": -6
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+{
+ "shot": "kick",
+ "frames": 130,
+ "fps": 30,
+ "size": [
+  1080,
+  1920
+ ],
+ "events": [
+  {
+   "at": 1.367,
+   "sfx": "Kick",
+   "gain_db": 0.0
+  }
+ ]
+}

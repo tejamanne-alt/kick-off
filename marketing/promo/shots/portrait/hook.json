@@ -1,0 +1,61 @@
+{
+ "shot": "hook",
+ "frames": 130,
+ "fps": 30,
+ "size": [
+  1080,
+  1920
+ ],
+ "events": [
+  {
+   "at": 0.133,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 0.6,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 1.033,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 1.5,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 1.967,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 2.433,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 2.867,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 3.333,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 3.8,
+   "sfx": "Touch",
+   "gain_db": -8
+  },
+  {
+   "at": 4.267,
+   "sfx": "Touch",
+   "gain_db": -8
+  }
+ ]
+}
