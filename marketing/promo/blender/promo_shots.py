@@ -1,10 +1,11 @@
 # The promo video's 3D shots, rendered from the game's own models in the game's toon look (marketing/promo/PLAN.md).
 #
-#   python3 marketing/promo/blender/promo_shots.py [shot ...] [--res 1920x1080] [--samples 8] [--preview] [--jobs 1]
-#       renders each shot (all of them by default) and writes marketing/promo/shots/<shot>.mp4 (an animated shot) or
-#       <shot>.png (a still), with <shot>.json beside it: its sound cues (a kick, a coin...) for compose.py, and for a
-#       still the screen positions of the people in it. --preview renders at half size with 4 samples into the
-#       scratch folder (PROMO_SCRATCH, default /tmp/kickoff_promo) and leaves the committed shots alone.
+#   python3 marketing/promo/blender/promo_shots.py [shot ...] [--landscape] [--res WxH] [--samples 4] [--preview] [--jobs 1]
+#       renders each shot (all of them by default) and writes marketing/promo/shots/<orientation>/<shot>.mp4 (an animated
+#       shot) or <shot>.png (a still), with <shot>.json beside it: its sound cues (a kick, a coin...) for compose.py, and
+#       for a still the screen positions of the people in it. Portrait (1080 x 1920, for Reels and WhatsApp Status) unless
+#       --landscape (1920 x 1080). --preview renders small, every 4th frame, 2 samples, into the scratch folder
+#       (PROMO_SCRATCH, default /tmp/kickoff_promo) as contact sheets, and leaves the committed shots alone.
 #   tools/blender/blenv/bin/python marketing/promo/blender/promo_shots.py -- <shot> <frames dir> [--res WxH] [--samples N]
 #       [--frames a:b] [--still N]   (what the driver runs for each shot: Blender as the bpy module)
 #
@@ -50,28 +51,33 @@ if bpy is None:
     def opt(name, default=None):
         return args[args.index(name) + 1] if name in args else default
     flags = {'--res', '--samples', '--jobs'}
+    orient = 'landscape' if '--landscape' in args else 'portrait'
     if not os.path.exists(BLENDER_PY):
         raise SystemExit('Blender (the bpy module) is not set up: see tools/blender/README.md, "Installing Blender".')
     shots = [a for i, a in enumerate(args) if not a.startswith('--') and (i == 0 or args[i - 1] not in flags)] or list(ANIMATED + STILLS)
     preview = '--preview' in args
-    res = opt('--res', '640x360' if preview else '1920x1080')
+    res = opt('--res', {('portrait', True): '360x640', ('portrait', False): '1080x1920',
+                        ('landscape', True): '640x360', ('landscape', False): '1920x1080'}[(orient, preview)])
     samples = opt('--samples', '2' if preview else '4')
     scratch = os.environ.get('PROMO_SCRATCH', '/tmp/kickoff_promo')
-    out_dir = os.path.join(scratch, 'preview') if preview else os.path.join(PROMO, 'shots')
+    out_dir = os.path.join(scratch, 'preview', orient) if preview else os.path.join(PROMO, 'shots', orient)
     os.makedirs(out_dir, exist_ok=True)
 
     def run(sid):
-        frames = os.path.join(scratch, 'frames', sid + ('_preview' if preview else ''))
+        frames = os.path.join(scratch, 'frames', orient, sid + ('_preview' if preview else ''))
         if os.path.isdir(frames) and '--fresh' in args:
             shutil.rmtree(frames)
         os.makedirs(frames, exist_ok=True)
         r_ = res
-        if sid in STILLS and not preview:           # stills are drawn larger: the edit moves the camera over them
-            r_ = '%dx%d' % tuple(int(int(v) * 1.25) for v in res.split('x'))
+        w_, h_ = (int(v) for v in res.split('x'))
+        if sid == 'cast' and orient == 'portrait':  # the line-up stays wide: the portrait edit pans along it
+            r_ = '%dx%d' % (int(h_ * 16 / 9), h_)
+        elif sid in STILLS and not preview:         # stills are drawn larger: the edit moves the camera over them
+            r_ = '%dx%d' % (int(w_ * 1.25), int(h_ * 1.25))
         cmd = [BLENDER_PY, os.path.abspath(__file__), '--', sid, frames, '--res', r_, '--samples', samples]
         if preview:
             cmd += ['--step', '4']
-        log = open(os.path.join(scratch, sid + '.log'), 'w')
+        log = open(os.path.join(scratch, '%s_%s.log' % (sid, orient)), 'w')
         print('rendering', sid, '->', frames, flush=True)
         r = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT)
         if r.returncode != 0:
@@ -88,10 +94,14 @@ if bpy is None:
             for i, im in enumerate(ims):
                 sheet.paste(im, ((i % cols) * w, (i // cols) * h))
             sheet.save(os.path.join(out_dir, sid + '_frames.jpg'), quality=85)
+            # and a quarter-rate clip of them, for compose.py --draft
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS / 4.0), '-pattern_type', 'glob', '-i',
+                            os.path.join(frames, 'f_*.png'), '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p',
+                            os.path.join(out_dir, sid + '.mp4')], check=True)
         else:
             # A visually lossless master (the edit re-encodes it): every frame, at the edit's rate.
             subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS), '-i', os.path.join(frames, 'f_%04d.png'),
-                            '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+                            '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
                             os.path.join(out_dir, sid + '.mp4')], check=True)
         print('done', sid, flush=True)
 
@@ -114,8 +124,13 @@ ARGS = sys.argv[sys.argv.index('--') + 1:]          # (not `argv`: render_scenes
 SHOT, FRAMES = ARGS[0], ARGS[1]
 def opt(name, default=None):
     return ARGS[ARGS.index(name) + 1] if name in ARGS else default
-W, H = (int(v) for v in opt('--res', '1920x1080').split('x'))
-SAMPLES = int(opt('--samples', '8'))
+W, H = (int(v) for v in opt('--res', '1080x1920').split('x'))
+SAMPLES = int(opt('--samples', '4'))
+PORTRAIT = H > W           # 9:16 for Reels and WhatsApp Status: each camera's angle is then across, not up
+
+
+def pick(landscape, portrait):
+    return portrait if PORTRAIT else landscape
 
 # ---- the shared toon helpers (render_scenes.py above its marker), as if it were run for a scene called 'promo' ----
 _src = open(SHARED).read()
@@ -503,10 +518,18 @@ class Dribble:
 # ---------------------------------------------------------------- the camera
 def camera(fov=34.0):
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); S.collection.objects.link(cam); S.camera = cam
-    cam.data.sensor_fit = 'VERTICAL'; cam.data.angle_y = math.radians(fov)
+    # Landscape: the angle is the frame's height. Portrait: the same angle is its width, so the portrait frame holds
+    # across what the landscape one holds up and down, and shows more sky and street above and below.
+    cam.data.sensor_fit = 'HORIZONTAL' if PORTRAIT else 'VERTICAL'
+    set_fov(cam, fov)
     cam.data.clip_start = 0.2; cam.data.clip_end = 4000
     cam.rotation_mode = 'QUATERNION'
     return cam
+
+
+def set_fov(cam, fov):
+    if PORTRAIT: cam.data.angle_x = math.radians(fov)
+    else: cam.data.angle_y = math.radians(fov)
 
 
 def aim(cam, frame, pos, target, fov=None):
@@ -514,13 +537,15 @@ def aim(cam, frame, pos, target, fov=None):
     cam.rotation_quaternion = (Vector(target) - Vector(pos)).to_track_quat('-Z', 'Y')
     cam.keyframe_insert('location', frame=frame); cam.keyframe_insert('rotation_quaternion', frame=frame)
     if fov is not None:
-        cam.data.angle_y = math.radians(fov); cam.data.keyframe_insert('lens', frame=frame)
+        set_fov(cam, fov); cam.data.keyframe_insert('lens', frame=frame)
 
 
 def game_view(cam, frame, kid_x, ahead=1.5, up=1.45, fov=34.0, half=2.6, pitch=4.0):
     """CameraFollow2D's lens and tilt (34 degrees, 4 degrees down), a little closer than the game's framing (2.6 m
     half-height at the gameplay plane, not 3.6; 1.45 m above the feet and 1.5 m ahead, not 1.9 and 2.2), so the kids read
     in a 1080p video. ahead=2.2, up=1.9, half=3.6 is exactly the game's."""
+    if PORTRAIT:          # (half: half the frame's width) the kid nearer the middle, a little closer
+        ahead, half = 0.35, 1.9
     p = math.radians(pitch); dist = half / math.tan(math.radians(fov / 2))
     focus = Vector((kid_x + ahead, 0.0, up))
     fwd = Vector((0, math.cos(p), -math.sin(p)))
@@ -549,7 +574,7 @@ def shot_hook(n):
         if f > 1 and run.touches(t, 1 / FPS): event(t, 'Touch', -8)
         # the camera runs alongside, a little ahead, easing in from closer still
         k = smooth(t / 3.5)
-        aim(cam, f, (x + 2.6 - 0.5 * k, -5.3 - 0.8 * k, 0.9 + 0.15 * k), (x + 0.15, 0.0, 1.22 + 0.05 * k))
+        aim(cam, f, (x + 2.6 - 0.5 * k, -5.3 - 0.8 * k, 0.9 + 0.15 * k), (x + 0.15, 0.0, pick(1.22, 0.85) + 0.05 * k))
     haze()
 
 
@@ -597,13 +622,13 @@ def shot_kick(n):
                 b.key(f, launch[1] + 3.0 * ts, 0.17 + 10.5 * ts - 4.9 * ts * ts, depth=-3.2 * ts, spin=ts * 25)
         # the camera: a medium shot beside him, then a tilt up (to about 30 degrees) to the sky over the street
         if launch is None:
-            aim(cam, f, (x + 1.5, -6.0, 1.45), (x + 0.5, 0.0, 1.1))
+            aim(cam, f, (x + 1.5, -6.0, 1.45), (x + 0.5, 0.0, pick(1.1, 0.8)))
         else:
             ts = t - launch[0]
             u = smooth(ts / 1.1)
             xs = launch[1] - 0.05
             pos = Vector((xs + 1.0, -6.0 - 0.6 * u, 1.45 + 0.5 * u))
-            low = Vector((xs + 0.5, 0.0, 1.1))
+            low = Vector((xs + 0.5, 0.0, pick(1.1, 0.8)))
             high = pos + Vector((0.25, math.cos(math.radians(30)), math.sin(math.radians(30)))) * 10.0
             aim(cam, f, pos, low.lerp(high, u))
     haze()
@@ -801,7 +826,8 @@ def shot_city_florida(n):
         x = x0 + run.speed * t
         zoe.key(f, x, RUN(run.phase(t)))
         lead, _ = run.ball_lead(t); b.key(f, x + lead)
-        aim(cam, f, (x + 1.5, -11.0, 2.2 - 0.3 * smooth(t / 2)), (x + 2.6, 6.0, 3.0))
+        aim(cam, f, pick((x + 1.5, -11.0, 2.2 - 0.3 * smooth(t / 2)), (x + 0.7, -6.0, 1.3 - 0.1 * smooth(t / 2))),
+            pick((x + 2.6, 6.0, 3.0), (x + 0.8, 6.0, 2.5)))
     haze()
 
 
@@ -818,12 +844,13 @@ def shot_city_kamakura(n):
         x = x0 + run.speed * t
         hana.key(f, x, RUN(run.phase(t)))
         lead, _ = run.ball_lead(t); b.key(f, x + lead)
-        aim(cam, f, (x + 1.8, -11.5, 2.2), (x + 2.6, 4.0, 2.6))
+        aim(cam, f, pick((x + 1.8, -11.5, 2.2), (x + 0.7, -6.5, 1.3)), pick((x + 2.6, 4.0, 2.6), (x + 0.8, 4.0, 2.4)))
     haze()
 
 
 def screen_pos(cam, p):
     from bpy_extras.object_utils import world_to_camera_view
+    S.frame_set(1); bpy.context.view_layer.update()       # (the camera's keyed pose, not its rest pose)
     v = world_to_camera_view(S, cam, Vector(p))
     return [round(v.x, 4), round(1.0 - v.y, 4)]
 
@@ -866,9 +893,12 @@ def shot_end(n):
     for x in (-5.5, -3.8, 3.8, 5.5):
         put('Plants', 'ShrubFlowering', gx + x, PROP + 1.2, 0, 1.3)
     put('Plants', 'LiveOak', gx - 22, 14, 30, 1.1); put('Plants', 'LiveOak', gx + 24, 15, 200, 1.15)
-    cam = camera(30)
+    cam = camera(pick(30, 38))
     S.frame_set(1)
-    aim(cam, 1, (gx + 0.95, -7.6, 1.3), (gx + 0.35, 4.0, 2.2))     # low: the kids big on the right, the school over them
+    if PORTRAIT:      # the kids in the middle, the school and the sky over them for the logo, the walk below for the badges
+        aim(cam, 1, (gx + 2.15, -7.0, 1.0), (gx + 2.15, 4.0, 1.3))
+    else:             # low: the kids big on the right, the school over them
+        aim(cam, 1, (gx + 0.95, -7.6, 1.3), (gx + 0.35, 4.0, 2.2))
     person('BackpackBoy', (gx + 1.55, -0.4, 0.0), 22, 'celebrate_air', 1.75, bag='KickOff')
     person('PrimaryGirl', (gx + 2.75, -0.7, 0.0), 30, 'celebrate_crouch', 1.27, bag='DenimBow')
     ball((gx + 2.2, -1.25, 0.17), r=0.17)

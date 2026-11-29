@@ -1022,6 +1022,17 @@ fixes (D12), the user asked for both to go: "Remove the Sketch and Cartoon filte
     keywords, review notes or screenshots, and not any text the iOS build shows. Android-only text stays behind an
     Android-only check and on the test's list. Say "phones nearby", never "iPhone and Android".
 
+- **H9. A promo framed for the wrong screen (November 2026).**
+  - *What:* the first plan for the 30-second promo assumed Google Play's promo video and YouTube, so every Blender shot
+    was framed and rendered 16:9. About a third of the 2.5-hour render had run when the user said where it would go:
+    Instagram Reels and WhatsApp Status, which are 9:16. A crop of the 16:9 frames would have kept a third of the width,
+    blurred and with the kids cut off.
+  - *Fix:* every shot got its own 9:16 camera (`promo_shots.py`; `--landscape` keeps the 16:9 ones). The end card and
+    captions got a vertical layout clear of the apps' own buttons, and the cut keeps under WhatsApp's 30 s and 16 MB. The
+    16:9 frames already rendered stay in the scratch folder, so the landscape cut can resume.
+  - *Rule:* before framing or rendering any video or image, ask where it will be shown (which app, which screen,
+    which slot). Write the size and the safe zones into the plan first.
+
 ## Standing preferences of the user
 
 Never re-propose what is rejected here.

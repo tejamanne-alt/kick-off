@@ -7,6 +7,8 @@
 #   python3 marketing/promo/compose.py --check              only the checks (badges present, no Android or Google Play
 #                                                           in an iPhone cut), no video
 #   ... --sheet-only                                        only the contact sheet (one frame per shot), no video
+#   ... --draft                                             the Blender shots from promo_shots.py --preview (minutes, not hours):
+#                                                           a rough cut to check an edit before the full render
 #
 # Writes out/kick_off_2_school_promo_<variant>_<format>.mp4 (H.264 + AAC, 30 fps) and a contact sheet beside it.
 # Needs Python 3 with Pillow and numpy, ffmpeg, and dotnet 8 the first time (the music, by tools/promo_audio).
@@ -20,6 +22,7 @@ EDIT = json.load(open(os.path.join(HERE, 'promo.json')))
 FPS, BPM = EDIT['fps'], EDIT['bpm']
 BEAT = 60.0 / BPM
 SCRATCH = os.environ.get('PROMO_SCRATCH', '/tmp/kickoff_promo')
+DRAFT = '--draft' in sys.argv
 FONTS = os.path.join(REPO, 'Assets', '_Game', 'Resources', 'Fonts')
 LOGO = os.path.join(REPO, 'Assets', '_Game', 'Resources', 'UI', 'KickOffLogo.png')
 STICKERS = os.path.join(REPO, 'Assets', '_Game', 'Resources', 'UI', 'Stickers')
@@ -100,17 +103,20 @@ class Source:
     def __init__(self, shot, W, H, n):
         self.shot, self.W, self.H, self.n = shot, W, H, n
         self.path = None
+        self.orient = 'portrait' if H > W else 'landscape'
         for src in shot['sources']:
             if src.startswith('card:'):
                 self.kind, self.card = 'card', src[5:]; break
-            p = os.path.join(HERE, src)
+            src = src.replace('{orient}', self.orient)
+            p = os.path.join(SCRATCH, 'preview', src[len('shots/'):]) if DRAFT and src.startswith('shots/') else os.path.join(HERE, src)
             if os.path.exists(p):
                 self.path = p
                 self.kind = 'video' if p.lower().endswith(('.mp4', '.mov', '.webm', '.mkv')) else 'still'
                 break
         else:
-            raise SystemExit('%s: none of its sources exist (%s). Render the Blender shots first: '
-                             'python3 marketing/promo/blender/promo_shots.py' % (shot['id'], ', '.join(shot['sources'])))
+            raise SystemExit('%s: none of its sources exist (%s, for %s). Render the Blender shots first: '
+                             'python3 marketing/promo/blender/promo_shots.py%s'
+                             % (shot['id'], ', '.join(shot['sources']), self.orient, '' if self.orient == 'portrait' else ' --landscape'))
         self.proc = None
         self.meta = {}
         side = os.path.splitext(self.path)[0] + '.json' if self.path else None
@@ -118,6 +124,14 @@ class Source:
             self.meta = json.load(open(side))
         if self.kind == 'still':
             self.img = Image.open(self.path).convert('RGB')
+            sw, sh = self.img.size
+        elif self.kind == 'video':
+            sw, sh = (int(v) for v in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                                                       'stream=width,height', '-of', 'csv=p=0:s=x', self.path],
+                                                      capture_output=True, text=True, check=True).stdout.strip().split('x')[:2])
+        # A wide picture in a tall frame (landscape gameplay in a Reel) is shown whole across the middle, over a blurred,
+        # darkened fill of itself, unless the shot says "fit": "cover" (fill the frame, cropping the sides).
+        self.band = (self.kind != 'card' and sw / sh >= 1.2 and W / H <= 0.8 and shot.get('fit', 'auto') != 'cover')
         self.i = 0
 
     def describe(self):
@@ -133,11 +147,18 @@ class Source:
 
     def _video(self):
         if self.proc is None:
-            # cover the frame: scale to fill, crop the middle (focus_x moves the crop for a square cut)
-            fx = self.shot.get('focus_x', 0.5)
-            vf = ('scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d:(in_w-%d)*%g:(in_h-%d)/2,fps=%d'
-                  % (self.W, self.H, self.W, self.H, self.W, fx, self.H, FPS))
-            self.proc = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-i', self.path, '-vf', vf, '-f', 'rawvideo',
+            W, H = self.W, self.H
+            if self.band:
+                vf = ('[0:v]fps=%d,split[a][b];[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,boxblur=24:2,'
+                      'eq=brightness=-0.12:saturation=1.1[bg];[b]scale=%d:-2:flags=lanczos[fg];[bg][fg]overlay=0:(H-h)*0.46'
+                      % (FPS, W, H, W, H, W))
+                args = ['-filter_complex', vf]
+            else:
+                # cover the frame: scale to fill, crop the middle (focus_x moves the crop sideways)
+                fx = self.shot.get('focus_x', 0.5)
+                args = ['-vf', 'scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d:(in_w-%d)*%g:(in_h-%d)/2,fps=%d'
+                        % (W, H, W, H, W, fx, H, FPS)]
+            self.proc = subprocess.Popen(['ffmpeg', '-loglevel', 'error', '-i', self.path] + args + ['-f', 'rawvideo',
                                           '-pix_fmt', 'rgb24', '-'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             self.last = None
         size = self.W * self.H * 3
@@ -149,19 +170,37 @@ class Source:
         return self.last.copy()      # (a clip shorter than its slot holds its last frame)
 
     def _still(self, i):
-        mv = self.shot.get('move', {'from': [1.0, 0.5, 0.5], 'to': [1.08, 0.5, 0.5]})
-        u = i / max(1, self.n - 1)
+        key = 'move_portrait' if self.orient == 'portrait' and 'move_portrait' in self.shot else 'move'
+        mv = self.shot.get(key, {'from': [1.0, 0.5, 0.5], 'to': [1.08, 0.5, 0.5]})
+        u = smooth(i / max(1, self.n - 1)) if mv.get('ease') else i / max(1, self.n - 1)
         z0, x0, y0 = mv['from']; z1, x1, y1 = mv['to']
         z = z0 + (z1 - z0) * u; cx = x0 + (x1 - x0) * u; cy = y0 + (y1 - y0) * u
-        iw, ih = self.img.size
-        scale = max(self.W / iw, self.H / ih) * z
-        cw, ch = self.W / scale, self.H / scale
-        left = min(max(0.0, cx * iw - cw / 2), iw - cw); top = min(max(0.0, cy * ih - ch / 2), ih - ch)
-        return self.img.resize((self.W, self.H), Image.BICUBIC, box=(left, top, left + cw, top + ch))
+        if self.band:
+            if not hasattr(self, 'bandbg'):
+                bg = cover(self.img, self.W, self.H).filter(ImageFilter.GaussianBlur(24 * self.W / 1080))
+                self.bandbg = Image.blend(bg, Image.new('RGB', bg.size, (10, 16, 40)), 0.3)
+            fh = int(self.W * self.img.height / self.img.width)
+            fg = framed(self.img, self.W, fh, z, cx, cy)
+            out = self.bandbg.copy(); out.paste(fg, (0, int((self.H - fh) * 0.46)))
+            return out
+        return framed(self.img, self.W, self.H, z, cx, cy)
 
     def close(self):
         if self.proc:          # (the rest of a clip past its slot isn't needed)
             self.proc.kill(); self.proc.stdout.close(); self.proc.wait(); self.proc = None
+
+
+def framed(img, W, H, z, cx, cy):
+    """The part of img a W x H frame sees, zoomed z times past filling it, centred at (cx, cy) as fractions of img."""
+    iw, ih = img.size
+    scale = max(W / iw, H / ih) * z
+    cw, ch = W / scale, H / scale
+    left = min(max(0.0, cx * iw - cw / 2), iw - cw); top = min(max(0.0, cy * ih - ch / 2), ih - ch)
+    return img.resize((W, H), Image.BICUBIC, box=(left, top, left + cw, top + ch))
+
+
+def cover(img, W, H):
+    return framed(img, W, H, 1.0, 0.5, 0.5)
 
 
 def card_stickers(src, i):
@@ -309,22 +348,35 @@ def caption(look, base, cap, beat, beats):
     W, H, u = look.W, look.H, look.u
     t_in = (beat - at) * BEAT          # seconds since it came in
     t_out = (until - beat) * BEAT      # seconds until it goes
+    tall = H > W           # a Reel or a Status: the top 14 % and the bottom quarter are under the app's own buttons
     if cap['style'] == 'punch':
-        fnt = font('Bangers-Regular.ttf', 150 * u)
         key = ('punch', cap['text'], W)
         if key not in look.cache:
-            look.cache[key] = look.text_block(cap['text'], fnt, WHITE, stroke=int(9 * u), stroke_fill=NAVY,
-                                              shadow=((10, 20, 50, 170), int(14 * u)))
+            def block(text):
+                return look.text_block(text, font('Bangers-Regular.ttf', (165 if tall else 150) * u), WHITE, stroke=int(9 * u),
+                                       stroke_fill=NAVY, shadow=((10, 20, 50, 170), int(14 * u)))
+            im = block(cap['text'])
+            if im.width > W * 0.92:      # too wide: two lines, split at the space nearest the middle
+                words = cap['text'].split()
+                k = min(range(1, len(words)), key=lambda k: abs(len(' '.join(words[:k])) - len(' '.join(words[k:]))))
+                a_, b_ = block(' '.join(words[:k])), block(' '.join(words[k:]))
+                im = Image.new('RGBA', (max(a_.width, b_.width), int(a_.height * 0.86 + b_.height)), (0, 0, 0, 0))
+                im.alpha_composite(a_, ((im.width - a_.width) // 2, 0))
+                im.alpha_composite(b_, ((im.width - b_.width) // 2, int(a_.height * 0.86)))
+            look.cache[key] = im
         im = look.cache[key]
         s = ease_out_back(t_in / 0.32) * (1.0 - 0.25 * smooth(1 - t_out / 0.18) if t_out < 0.18 else 1.0)
         a = min(1.0, t_in / 0.08) * (min(1.0, t_out / 0.15))
-        look.paste_scaled(base, im, W * 0.5, H * 0.15, s, a, angle=-3.0)
+        look.paste_scaled(base, im, W * 0.5, H * (0.235 if tall else 0.15), s, a, angle=-3.0)
     else:
-        rib = look.ribbon(cap['text'], int(74 * u), cap.get('kicker'))
+        rib = look.ribbon(cap['text'], int((96 if tall else 74) * u), cap.get('kicker'))
+        if rib.width > W * 0.9:
+            rib = rib.resize((int(W * 0.9), int(rib.height * W * 0.9 / rib.width)), Image.LANCZOS)
         slide = 1.0 - smooth(t_in / 0.22)
         a = min(1.0, t_out / 0.12)
-        x = W * 0.045 - slide * (rib.width + W * 0.05)
-        y = H * 0.085
+        x0 = (W - rib.width) / 2 if tall else W * 0.045
+        x = x0 - slide * (x0 + rib.width + W * 0.05)
+        y = H * (0.155 if tall else 0.085)
         if a < 1.0:
             arr = np.asarray(rib).copy(); arr[..., 3] = (arr[..., 3] * a).astype(np.uint8); rib = Image.fromarray(arr, 'RGBA')
         base.alpha_composite(rib, (int(x), int(y)))
@@ -336,24 +388,30 @@ def logo_slam(look, base, lg, beat):
         return
     t = (beat - at) * BEAT
     W, H = look.W, look.H
-    width = W * 0.5 if W >= H else W * 0.8
+    width = W * 0.5 if W >= H else W * 0.84
     s = ease_out_back(t / 0.45, 2.2)
     bob = math.sin(t * 2.2) * look.u * 6
-    look.paste_scaled(base, look.logo(width), W * 0.5, H * 0.42 + bob, s, min(1.0, t / 0.1))
+    look.paste_scaled(base, look.logo(width), W * 0.5, H * (0.42 if W >= H else 0.36) + bob, s, min(1.0, t / 0.1))
 
 
 def end_card(look, base, beat, beats, stores):
-    """The end card: the logo, the tagline and facts, the call to action and the badges of this cut's stores, over a
-    navy wash on the left; the legal line of each badge at the foot."""
+    """The end card: the logo, the tagline and facts, the call to action and the badges of this cut's stores, then the
+    legal line of each badge. 16:9: a column on the left over a navy wash, the kids on the right. 9:16 (a Reel, a
+    Status): the logo and the words at the top, the kids in the middle, the badges below them and above the app's own
+    buttons (the bottom quarter). Square: one centred column over a dim wash."""
     W, H, u = look.W, look.H, look.u
     ec = EDIT['end_card']
     t = beat * BEAT
-    land = W / H >= 1.4            # 16:9: a column on the left; square or tall: one centred column over a dim wash
-    # the wash
+    land, tall = W / H >= 1.4, H / W >= 1.5
     if 'wash' not in look.cache:
         x = np.linspace(0, 1, W)[None, :]
         y = np.linspace(0, 1, H)[:, None]
-        a = (np.clip(1.0 - (x - 0.18) / 0.42, 0, 1) ** 1.4 * 0.82) if land else (0.5 + 0.25 * np.clip(1.0 - y / 0.9, 0, 1))
+        if land:
+            a = np.clip(1.0 - (x - 0.18) / 0.42, 0, 1) ** 1.4 * 0.82
+        elif tall:
+            a = np.maximum(0.74 * np.clip(1.0 - y / 0.42, 0, 1) ** 1.2, 0.8 * np.clip((y - 0.56) / 0.22, 0, 1))
+        else:
+            a = 0.5 + 0.25 * np.clip(1.0 - y / 0.9, 0, 1)
         a = np.broadcast_to(a, (H, W))
         wash = np.zeros((H, W, 4), np.uint8); wash[..., :3] = (18, 28, 64); wash[..., 3] = (a * 255).astype(np.uint8)
         look.cache['wash'] = Image.fromarray(wash, 'RGBA')
@@ -364,46 +422,59 @@ def end_card(look, base, beat, beats, stores):
     else:
         base.alpha_composite(wash)
     col_x = W * 0.27 if land else W * 0.5
-    lw = W * 0.4 if land else W * 0.6
-    logo_y = H * 0.27 if land else H * 0.22
+    lw = W * 0.4 if land else W * (0.66 if tall else 0.6)
+    logo_y = H * (0.27 if land else 0.175 if tall else 0.22)
     look.paste_scaled(base, look.logo(lw), col_x, logo_y + math.sin(t * 2.0) * 4 * u, ease_out_back((t - 0.1) / 0.45, 2.0), min(1.0, max(0.0, (t - 0.1) / 0.1)))
     y = logo_y + lw * 0.27
+    big = 1.05 if tall else 1.0
     for text, size, colour, delay in ((ec['tagline'], 58, WHITE, 0.45), (ec['facts'], 36, (214, 226, 255), 0.6)):
         key = ('ec', text, size, W)
         if key not in look.cache:
-            look.cache[key] = look.text_block(text, font('LilitaOne-Regular.ttf' if size > 40 else 'VarelaRound-Regular.ttf', size * u), colour,
+            look.cache[key] = look.text_block(text, font('LilitaOne-Regular.ttf' if size > 40 else 'VarelaRound-Regular.ttf', size * u * big), colour,
                                               shadow=((5, 10, 30, 160), int(6 * u)))
         im = look.cache[key]
         a = smooth((t - delay) / 0.25)
         look.paste_scaled(base, im, col_x, y + im.height / 2 + (1 - a) * 20 * u, 1.0, a)
         y += im.height + 8 * u
-    # the badges, side by side under the call to action
+    # the call to action and the badges, side by side (in a tall frame: under the kids, above the app's buttons)
     badges = [Image.open(os.path.join(HERE, EDIT['stores'][s]['badge'])).convert('RGBA') for s in stores]
     if badges:
-        y += 26 * u
+        y = H * 0.665 if tall else y + 26 * u
         key = ('cta', ec['cta'], W)
         if key not in look.cache:
-            look.cache[key] = look.text_block(ec['cta'], font('LilitaOne-Regular.ttf', 40 * u), GOLD, shadow=((5, 10, 30, 160), int(5 * u)))
+            look.cache[key] = look.text_block(ec['cta'], font('LilitaOne-Regular.ttf', 40 * u * big), GOLD, shadow=((5, 10, 30, 160), int(5 * u)))
         cta = look.cache[key]
         a = smooth((t - 0.8) / 0.25)
         look.paste_scaled(base, cta, col_x, y + cta.height / 2, 1.0, a)
         y += cta.height + 10 * u
-        bh = 150 * u                     # (the badges' own clear space is inside their pictures)
+        bh = (165 if tall else 150) * u      # (the badges' own clear space is inside their pictures)
         scaled = [b.resize((int(b.width * bh / b.height), int(bh)), Image.LANCZOS) for b in badges]
         total = sum(b.width for b in scaled) + 10 * u * (len(scaled) - 1)
+        if total > W * 0.94:              # two badges in a narrow frame: smaller, still the same height as each other
+            k_ = W * 0.94 / total
+            scaled = [b.resize((int(b.width * k_), int(b.height * k_)), Image.LANCZOS) for b in scaled]
+            total *= k_
         x = col_x - total / 2
         for j, b in enumerate(scaled):
             pop = ease_out_back((t - 0.95 - 0.12 * j) / 0.35, 1.6)
             look.paste_scaled(base, b, x + b.width / 2, y + b.height / 2, pop, min(1.0, max(0.0, (t - 0.95 - 0.12 * j) / 0.1)))
             x += b.width + 10 * u
+        y += max(b.height for b in scaled)
     legal = '   '.join(EDIT['stores'][s]['legal'] for s in stores if EDIT['stores'][s].get('legal'))
     if legal:
         key = ('legal', legal, W)
         if key not in look.cache:
-            look.cache[key] = look.text_block(legal, font('VarelaRound-Regular.ttf', 19 * u), (220, 228, 245))
+            im = look.text_block(legal, font('VarelaRound-Regular.ttf', 19 * u), (220, 228, 245))
+            if im.width > W * 0.94:
+                im = im.resize((int(W * 0.94), int(im.height * W * 0.94 / im.width)), Image.LANCZOS)
+            look.cache[key] = im
         im = look.cache[key]
-        lx = max(im.width / 2 + 24 * u, col_x) if land else W / 2      # (under the column, on the wash)
-        look.paste_scaled(base, im, lx, H - im.height / 2 - 14 * u, 1.0, 0.85 * smooth((t - 0.9) / 0.3))
+        if tall:
+            lx, ly = W / 2, y + 6 * u + im.height / 2
+        else:
+            lx = max(im.width / 2 + 24 * u, col_x) if land else W / 2      # (under the column, on the wash)
+            ly = H - im.height / 2 - 14 * u
+        look.paste_scaled(base, im, lx, ly, 1.0, 0.85 * smooth((t - 0.9) / 0.3))
 
 
 # ===================================================================================================================== audio
@@ -473,12 +544,17 @@ def timeline_for(W, H):
 
 
 def build(vname, variant, fmt, sheet_only=False):
-    W, H = EDIT['formats'][fmt]['width'], EDIT['formats'][fmt]['height']
+    F = EDIT['formats'][fmt]
+    W, H = F['width'], F['height']
     look = Look(W, H)
     timeline, total = timeline_for(W, H)
+    if F.get('max_seconds'):           # (WhatsApp Status takes 30 s: end a few frames early, into the music's fade)
+        total = min(total, int(F['max_seconds'] * FPS))
     os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)
     os.makedirs(SCRATCH, exist_ok=True)
-    stem = os.path.join(HERE, 'out', 'kick_off_2_school_promo_%s_%s' % (vname, fmt))
+    stem = os.path.join(SCRATCH, 'draft') if DRAFT else os.path.join(HERE, 'out')
+    os.makedirs(stem, exist_ok=True)
+    stem = os.path.join(stem, 'kick_off_2_school_promo_%s_%s%s' % (vname, fmt, '_draft' if DRAFT else ''))
     print('%s %s: %d frames (%.2f s)' % (vname, fmt, total, total / FPS))
     for sh, start, n, src in timeline:
         print('  %5.2f s  %-14s %s' % (start / FPS, sh['id'], src.describe()))
@@ -486,14 +562,18 @@ def build(vname, variant, fmt, sheet_only=False):
     if not sheet_only:
         wav = os.path.join(SCRATCH, 'promo_%s_%s.wav' % (vname, fmt))
         soundtrack(timeline, total / FPS, wav)
+        # a format's maxrate ("4M") caps the bitrate (a 30 s Status stays under WhatsApp's 16 MB), with twice that as buffer
+        rate_cap = ['-maxrate', F['maxrate'], '-bufsize', '%dM' % (2 * int(F['maxrate'].rstrip('M')))] if F.get('maxrate') else []
         enc = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '%dx%d' % (W, H),
                                 '-r', str(FPS), '-i', '-', '-i', wav,
                                 '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '48000',
-                                '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-profile:v', 'high',
+                                '-c:v', 'libx264', '-preset', 'slow', '-crf', str(F.get('crf', 17)), '-pix_fmt', 'yuv420p', '-profile:v', 'high']
+                               + rate_cap + [
                                 '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', stem + '.mp4'],
                                stdin=subprocess.PIPE)
     sheet = []
     prev_tail = None
+    written = 0
     for k, (sh, start, n, src) in enumerate(timeline):
         trans = sh.get('in', {})
         nxt = timeline[k + 1][0] if k + 1 < len(timeline) else None
@@ -521,15 +601,16 @@ def build(vname, variant, fmt, sheet_only=False):
                 frame = Image.blend(Image.new('RGB', frame.size, (0, 0, 0)), frame, i / tf)
             if i == int(n * 0.6):
                 sheet.append((sh['id'], frame.copy()))
-            if enc:
+            if enc and written < total:
                 enc.stdin.write(frame.tobytes())
+            written += 1
         src.close()
         prev_tail = tail
     if enc:
         enc.stdin.close(); enc.wait()
         if enc.returncode != 0:
             raise SystemExit('ffmpeg failed')
-        print('wrote', os.path.relpath(stem + '.mp4', REPO))
+        print('wrote', stem + '.mp4' if DRAFT else os.path.relpath(stem + '.mp4', REPO))
     # the contact sheet: one frame from each shot
     cw = 480; chh = int(cw * H / W)
     cols = 4; rows = math.ceil(len(sheet) / cols)
@@ -540,7 +621,7 @@ def build(vname, variant, fmt, sheet_only=False):
         board.paste(im.resize((cw, chh), Image.LANCZOS), (c * cw, r * (chh + 26) + 26))
         d.text((c * cw + 6, r * (chh + 26) + 4), sid, fill=(230, 230, 230), font=font('VarelaRound-Regular.ttf', 16))
     board.save(stem + '_sheet.jpg', quality=88)
-    print('wrote', os.path.relpath(stem + '_sheet.jpg', REPO))
+    print('wrote', stem + '_sheet.jpg' if DRAFT else os.path.relpath(stem + '_sheet.jpg', REPO))
 
 
 def main():

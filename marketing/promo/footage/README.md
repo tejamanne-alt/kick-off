@@ -18,9 +18,10 @@ order). Run `python3 marketing/promo/compose.py` again afterwards: no Blender ne
 
 - **Screenshots:** *Kick Off > Store Screenshots (Play mode)* at 1920 × 1080 (docs/GOOGLE_PLAY_LISTING.md). A still gets a
   slow push-in; a shot's `move` in `promo.json` changes it.
-- **Video:** record the phone at 60 fps or more, trim it to the moment, any size (it is scaled to fill the frame and its
-  middle kept; `focus_x` in `promo.json` moves the crop). It plays from its first frame for the shot's length, and if it
-  is shorter, its last frame is held.
-- **Higgsfield clips** go in `video/` the same way. Check every frame against the kids' own looks (docs/LEARNINGS.md,
+- **Video:** record the phone at 60 fps or more, and trim it to the moment. Any size works. In the vertical cut (Reels,
+  Status), a landscape recording is shown whole across the middle over a blurred fill of itself. With `"fit": "cover"` on
+  the shot it fills the frame instead, its sides cropped (`focus_x` in `promo.json` picks where). It plays from its first
+  frame for the shot's length; if it is shorter, its last frame is held.
+- **Higgsfield clips** go in `video/` the same way; ask for 9:16 so they fill a Reel. Check every frame against the kids' own looks (docs/LEARNINGS.md,
   "Standing preferences of the user"). Never use them in the App Store's App Preview.
 - **For the App Store cut:** iPhone captures only. No Android status or navigation bar may show (docs/LEARNINGS.md H8).
