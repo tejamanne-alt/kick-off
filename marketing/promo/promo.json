@@ -1,0 +1,86 @@
+{
+  "notes": "The promo's edit: what plays when, what it says, and which stores' badges each cut ends on. compose.py builds the videos from this; blender/promo_shots.py reads each 3D shot's length from it. Times are in beats of the music (116 BPM: a beat is 0.517 s, 58 beats are 30.0 s). Each shot's sources are tried in order and the first that exists is used, so gameplay video or Higgsfield clips dropped into footage/ replace the Blender renders with no other change (PLAN.md).",
+  "fps": 30, "bpm": 116,
+  "music": {"soundscape": "Street", "start_bar": 13, "fade_out_beats": 1.5, "gain_db": -1.0},
+  "shots": [
+    {
+      "id": "hook", "beats": 8,
+      "sources": ["footage/video/hook.mp4", "shots/hook.mp4"],
+      "captions": [{"text": "LATE FOR SCHOOL?", "style": "punch", "at": 0.5, "until": 7.6}],
+      "in": {"kind": "fade", "frames": 6}
+    },
+    {
+      "id": "kick", "beats": 8,
+      "sources": ["footage/video/kick.mp4", "shots/kick.mp4"],
+      "logo": {"at": 4.5, "until": 8.0}
+    },
+    {
+      "id": "dribble", "beats": 4,
+      "sources": ["footage/video/dribble.mp4", "footage/screenshots/dribble.png", "shots/dribble.mp4"],
+      "captions": [{"text": "DRIBBLE ALL THE WAY TO SCHOOL", "style": "ribbon"}],
+      "in": {"kind": "flash", "frames": 4}
+    },
+    {
+      "id": "chip", "beats": 4,
+      "sources": ["footage/video/chip.mp4", "footage/screenshots/chip.png", "shots/chip.mp4"],
+      "captions": [{"text": "CHIP IT OVER WALLS", "style": "ribbon"}]
+    },
+    {
+      "id": "slide", "beats": 4,
+      "sources": ["footage/video/slide.mp4", "footage/screenshots/slide.png", "shots/slide.mp4"],
+      "captions": [{"text": "SLIDE UNDER BARRIERS", "style": "ribbon"}]
+    },
+    {
+      "id": "double_jump", "beats": 4,
+      "sources": ["footage/video/double_jump.mp4", "footage/screenshots/double_jump.png", "shots/double_jump.mp4"],
+      "captions": [{"text": "DOUBLE JUMP THE GAPS", "style": "ribbon"}]
+    },
+    {
+      "id": "city_florida", "beats": 4,
+      "sources": ["footage/video/city_florida.mp4", "footage/screenshots/city_florida.png", "shots/city_florida.mp4"],
+      "captions": [{"text": "RUN THROUGH MIAMI", "style": "ribbon", "kicker": "2 CITIES"}],
+      "in": {"kind": "flash", "frames": 3}
+    },
+    {
+      "id": "city_kamakura", "beats": 4,
+      "sources": ["footage/video/city_kamakura.mp4", "footage/screenshots/city_kamakura.png", "shots/city_kamakura.mp4"],
+      "captions": [{"text": "AND KAMAKURA, JAPAN", "style": "ribbon", "kicker": "2 CITIES"}]
+    },
+    {
+      "id": "cast", "beats": 4,
+      "sources": ["footage/video/cast.mp4", "footage/screenshots/cast.png", "shots/cast.png"],
+      "move": {"from": [1.0, 0.5, 0.5], "to": [1.1, 0.5, 0.46]},
+      "captions": [{"text": "PLAY AS 6 KIDS", "style": "ribbon"}]
+    },
+    {
+      "id": "collect", "beats": 4,
+      "sources": ["footage/video/collect.mp4", "footage/screenshots/collect.png", "card:stickers"],
+      "captions": [{"text": "COLLECT ALL 23 STICKERS", "style": "ribbon"}]
+    },
+    {
+      "id": "end", "beats": 10,
+      "sources": ["shots/end.png"],
+      "move": {"from": [1.0, 0.5, 0.5], "to": [1.06, 0.56, 0.5]},
+      "end_card": true,
+      "in": {"kind": "dissolve", "frames": 8}
+    }
+  ],
+  "end_card": {"tagline": "Dribble all the way to school!", "facts": "No ads  •  Plays offline", "cta": "DOWNLOAD NOW"},
+  "sfx": [
+    {"shot": "hook", "at": 0.0, "sfx": "Whistle", "gain_db": -6},
+    {"shot": "end", "at": 0.25, "sfx": "Bell", "gain_db": -4}
+  ],
+  "stores": {
+    "play": {"name": "Google Play", "badge": "badges/google_play_en.png", "platform": "android", "legal": "Google Play and the Google Play logo are trademarks of Google LLC."},
+    "appstore": {"name": "App Store", "badge": "badges/app_store_en.png", "platform": "ios", "legal": "Apple, the Apple logo, iPhone and App Store are trademarks of Apple Inc., registered in the U.S. and other countries."}
+  },
+  "formats": {
+    "1920x1080": {"width": 1920, "height": 1080, "use": "Google Play promo video (YouTube), YouTube, the website"},
+    "1080x1080": {"width": 1080, "height": 1080, "use": "Instagram and Facebook feed posts"}
+  },
+  "variants": {
+    "play": {"enabled": true, "stores": ["play"], "formats": ["1920x1080"], "use": "Google Play's promo video (uploaded to YouTube), and anywhere only the Android game is linked"},
+    "appstore": {"enabled": false, "stores": ["appstore"], "formats": ["1920x1080"], "ios_only": true, "use": "Anywhere only the iPhone game is linked. Turn on once the game is live on the App Store and badges/app_store_en.png is in place (PLAN.md, 'Adding the App Store')."},
+    "both": {"enabled": false, "stores": ["appstore", "play"], "formats": ["1920x1080", "1080x1080"], "use": "Social posts and the website, once both stores have the game"}
+  }
+}

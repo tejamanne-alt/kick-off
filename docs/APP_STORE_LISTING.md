@@ -30,7 +30,9 @@ Both are optional: without a search results asset, App Store search shows the sc
 | iPad 13" display | **2752 × 2064** | 2752 × 2064 / iPad Pro 13-inch |
 
 iPhone Duo and Apple Watch: leave empty (the game has no Watch app). The large iPhone display slot is optional.
-App previews (videos) are optional.
+App previews (videos) are optional. Apple takes only footage captured from the app itself, so the 30-second promo
+(`marketing/promo/PLAN.md`, rendered in Blender, with a Google Play badge) can't be one. Make an App Preview from iPhone
+screen recordings with the same edit (PLAN.md, section 1), and never show Android or Google Play in it (H8).
 
 Take them with the screenshot tour (see "Taking the screenshots" below) and upload them in this order, gameplay first, since the
 first three show in search results:

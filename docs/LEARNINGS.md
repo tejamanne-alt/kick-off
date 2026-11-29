@@ -212,6 +212,17 @@ Add a new entry whenever something has to be fixed, reverted or redone, in the s
 - *Rule:* in `BuildScene`, read everything the definition holds before `NewScene`. A preview that renders the plan is not
   proof the game builds it: check a built scene, or a check that sees the build's outcome (A18).
 
+**A20. The promo's shot script lost its own arguments to the helpers it borrows (found before the first render, November 2026).**
+- *What:* `marketing/promo/blender/promo_shots.py` runs the part of `review/cartoon/render_scenes.py` above its "END OF THE
+  SHARED HELPERS" line, so the promo uses the review boards' toon look and the game's posing instead of a copy (A6). That
+  part sets a module-level `argv` of its own, which replaced the promo script's. `--still` and `--frames` were ignored
+  without a word, and a one-frame test rendered the whole shot.
+- *Why:* code run with `exec` shares the caller's globals, so a name both files use is overwritten silently.
+- *Fix:* the promo script keeps its arguments in `ARGS`, a name the helpers don't use.
+- *Rule:*
+  - Code run from another file's source shares your globals. Keep your own state under names that file doesn't use.
+  - Mark the borrowed part with a line the borrower checks for, so a move fails loudly.
+
 ## B. Performance and mobile
 
 **B1. 28 fps with uneven frames on a mid-range phone (November 2026).**

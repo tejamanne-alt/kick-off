@@ -389,34 +389,9 @@ POSES = {
 }
 
 
-def person(model, loc, yaw, pose, height, bag=None, mask=0.0, ink_w=0.006, rim=0.2, lift=0.0):
-    if DIAG in ('norim', 'crack', 'vc', 'tex', 'parts'): rim = 0.0
-    """A kid or a passer-by from its FBX: its atlas times its vertex colours, one Locker Room bag (or none), posed
-    with the game's joint angles, scaled to its standing height, turned by yaw (66 = the game's three-quarter view
-    running right; 0 faces the camera), its feet on the ground (or lift above it)."""
-    objs = import_fbx(os.path.join(MODELS, model + '.fbx'))
-    rig = [o for o in objs if o.type == 'ARMATURE'][0]
-    k = 'fig' + model
-    if k not in MATS:
-        MATS[k] = toon(k, tex=image(os.path.join(MODELS, model + 'Atlas.png'), packed=True), shade=FIG_SHADE, mask=mask, rim=rim)
-    body = None
-    keep = [o for o in objs if not (o.type == 'MESH' and o.name.startswith('Bag_') and o.name[4:].split('.')[0] != bag)]
-    for o in objs:
-        if o not in keep:
-            bpy.data.objects.remove(o)
-    objs = keep
-    for o in meshes(objs):
-        if o.name.startswith('Bag_'):
-            bid = o.name[4:].split('.')[0]
-            bk = 'bag' + bid
-            if bk not in MATS:
-                MATS[bk] = toon(bk, tex=image(os.path.join(MODELS, 'Bag%sAtlas.png' % bid), packed=True), shade=FIG_SHADE, mask=mask, rim=rim)
-            o.data.materials.clear(); o.data.materials.append(MATS[bk])
-        else:
-            o.data.materials.clear(); o.data.materials.append(MATS[k]); body = o
-    zs = [v.co.z for v in body.data.vertices]
-    native = max(zs) - min(zs)
-    p = POSES[pose]
+def apply_pose(rig, p):
+    """Pose a figure's rig with the game's joint angles (a P() dict), as CharacterRig does: every bone back to rest first,
+    then the limbs, the bag, the head, the lean and the torso's turn. Also used per frame by marketing/promo/blender/promo_shots.py."""
     for pb in rig.pose.bones:
         pb.rotation_mode = 'QUATERNION'; pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
     side = Vector((1, 0, 0))
@@ -449,6 +424,36 @@ def person(model, loc, yaw, pose, height, bag=None, mask=0.0, ink_w=0.006, rim=0
         dip = 2.0 * min(1.0, abs(legs) / 1.2)
         back = (ct - ht) * 0.5
         turn('Hips', ht, 0.0); turn('Spine', back, sway, dip * 0.5); turn('Chest', back, 0.0, dip * 0.5); turn('Head', -ct, -sway, -dip)
+
+
+def person(model, loc, yaw, pose, height, bag=None, mask=0.0, ink_w=0.006, rim=0.2, lift=0.0):
+    if DIAG in ('norim', 'crack', 'vc', 'tex', 'parts'): rim = 0.0
+    """A kid or a passer-by from its FBX: its atlas times its vertex colours, one Locker Room bag (or none), posed
+    with the game's joint angles, scaled to its standing height, turned by yaw (66 = the game's three-quarter view
+    running right; 0 faces the camera), its feet on the ground (or lift above it)."""
+    objs = import_fbx(os.path.join(MODELS, model + '.fbx'))
+    rig = [o for o in objs if o.type == 'ARMATURE'][0]
+    k = 'fig' + model
+    if k not in MATS:
+        MATS[k] = toon(k, tex=image(os.path.join(MODELS, model + 'Atlas.png'), packed=True), shade=FIG_SHADE, mask=mask, rim=rim)
+    body = None
+    keep = [o for o in objs if not (o.type == 'MESH' and o.name.startswith('Bag_') and o.name[4:].split('.')[0] != bag)]
+    for o in objs:
+        if o not in keep:
+            bpy.data.objects.remove(o)
+    objs = keep
+    for o in meshes(objs):
+        if o.name.startswith('Bag_'):
+            bid = o.name[4:].split('.')[0]
+            bk = 'bag' + bid
+            if bk not in MATS:
+                MATS[bk] = toon(bk, tex=image(os.path.join(MODELS, 'Bag%sAtlas.png' % bid), packed=True), shade=FIG_SHADE, mask=mask, rim=rim)
+            o.data.materials.clear(); o.data.materials.append(MATS[bk])
+        else:
+            o.data.materials.clear(); o.data.materials.append(MATS[k]); body = o
+    zs = [v.co.z for v in body.data.vertices]
+    native = max(zs) - min(zs)
+    apply_pose(rig, POSES[pose])
     rig.scale = (height / native,) * 3
     rig.rotation_euler.z = math.radians(yaw)
     bpy.context.view_layer.update()
@@ -514,6 +519,9 @@ def coins(x0, z, n=3, gap=0.75, y=0.0):
 def hills(y=170, kind='HillsRolling', x=0.0, scale=1.0):
     kit('Terrain', kind, (x, y, -1.0), scale=scale, anchor='front')
 
+
+# ==== END OF THE SHARED HELPERS: marketing/promo/blender/promo_shots.py runs everything above this line (the toon look,
+# the people and their poses, the ball, the kits) and builds its own shots with them. Keep this line. ====
 
 # ---------------------------------------------------------------- the places
 CAM = dict(x=0.0, back=10.5, up=2.6, look=2.4, fov=34.0)

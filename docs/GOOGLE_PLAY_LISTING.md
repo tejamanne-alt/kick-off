@@ -12,7 +12,7 @@ Everything to enter in Play Console, field by field. App id (package name): **`c
 | Feature graphic (1024 × 500) | `marketing/googleplay/feature_graphic_1024x500.png` (from the banner artwork, `marketing/source/banner_artwork.png`, by `tools/feature_graphic_from_image.py`) |
 | Phone screenshots (2–8, 16:9) | the screenshot tour at **1920 × 1080** (see below) |
 | 7" and 10" tablet screenshots | the same 1920 × 1080 pictures (optional, but needed to be featured on tablets) |
-| Video | leave empty |
+| Video | the 30-second promo, `marketing/promo/out/kick_off_2_school_promo_play_1920x1080.mp4` (`marketing/promo/PLAN.md`): upload it to YouTube (public or unlisted, ads off, embedding on) and paste the link here |
 
 **Full description** (the App Store one, which Play also accepts as is):
 ```

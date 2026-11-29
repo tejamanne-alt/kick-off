@@ -2739,6 +2739,52 @@ water showed only the word "Splash!"; in a slide one leg vibrated (`docs/LEARNIN
 - **Not run in Unity:** open the Locker Room's Outfits tab and read the two names. The App Store's Locker Room screenshot
   (`08_locker_room`) shows the old names if it shows these outfits: take it again with the screenshot tour.
 
+## The 30-second promo video (marketing/promo)
+
+- **Why.** The user: the game is live on the Play Store, not yet on the App Store. They asked for a 30-second promo: plan
+  it, render it in Blender, then add gameplay video or Higgsfield clips. It should show only the Google Play badge for
+  now, and be easy to give an App Store badge later. Mia should be in it too.
+- **The plan:** `marketing/promo/PLAN.md` has the storyboard, beat by beat, and covers:
+  - where each cut goes;
+  - how a gameplay screenshot or video replaces a Blender shot (each shot lists its sources in order);
+  - adding the App Store;
+  - the checklist of what is left to do.
+- **Made:**
+  - `promo.json`, the edit: eleven shots over 58 beats of the game's own Florida street loop (116 BPM, from bar 13, so
+    the drop comes with the gameplay and the breakdown with the end card). It also holds the captions, the end card, the
+    sound cues, the stores (each with its badge and legal line) and the variants. `play` is on; `appstore` and `both`
+    are off until the App Store badge is in place.
+  - `blender/promo_shots.py` renders the 3D shots from the game itself:
+    - the kits' FBX models;
+    - Florida's legs laid out from `MiamiDistricts.json`;
+    - Kamakura's market street;
+    - the six kids posed every frame with the game's joint angles, read from `review_poses.py`'s table: the run at
+      KidAnimator's stride rate, a touch every stride, the kick, the chip, the slide, the jump and the double jump's tuck;
+    - the toon look of `render_scenes.py`, which it runs up to a new "END OF THE SHARED HELPERS" line. Its posing moved
+      into `apply_pose()`, and the review renders are pixel-identical before and after.
+
+    The action shots use CameraFollow2D's lens and tilt, framed a little closer so the kids read at 1080p. Mia is in the
+    coin dribble, the line-up of all six kids, and the end card beside Max.
+  - `compose.py` builds the cuts: shots, ribbon captions in the logo's style, the logo slam, the sticker-album card (the
+    game's 23 sticker pictures), the end card with each cut's badges and legal lines, and the game's own music and sound
+    effects, mixed to -14 LUFS. It refuses an iPhone cut that shows another store or names Android, Google or the Play
+    Store (H8). Planted, the check caught all four mistakes.
+  - `tools/promo_audio` writes the game's music and sound effects to WAV files (the generators compiled unchanged, as
+    `audio_hash` does).
+  - `badges/google_play_en.png` is Google's official badge.
+- **Rendering:** about 10 s a frame at 1920 × 1080 with 4 samples on the cloud machine. 4 samples look the same as 8
+  (a mean difference of 0.2 in 255). Half-size shadows and no fast GI halve the time with the same picture. Ground
+  contact comes from the skeleton (Python forward kinematics), not the deformed mesh, so keying a shot takes seconds
+  (LEARNINGS A20 covers the one bug on the way).
+- **Cost:** none to the game: nothing under `Assets/` changed.
+- **To do (the user):**
+  - watch the Play cut;
+  - add gameplay screenshots or video, or Higgsfield clips checked against the kids' own looks (PLAN.md, section 3);
+  - upload the cut to YouTube and link it in Play Console;
+  - when the App Store listing is live, add Apple's badge and turn on `appstore` (PLAN.md, section 4).
+
+  An App Preview on the App Store itself needs iPhone screen recordings: Apple doesn't take renders.
+
 ## After Phase 8 (next steps)
 
 1. Open in Unity 6 and fix any compile differences from the 2021 reference DLLs. Likely candidates are deprecated-API warnings for the `BuildTargetGroup` overloads in `BuildScripts`. The shaders (`DtsLook.cginc`, `Toon`, `ToonCharacter`, `Sky`, `PostFX`) haven't been compiled yet; check the Console. Check once in the editor that the dog's legs and the gulls' wings swing the right way. The kit parts' axes were derived from the FBX conversion, not seen.
